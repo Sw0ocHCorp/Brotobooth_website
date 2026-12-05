@@ -365,6 +365,8 @@ test.describe("l'offre de lancement", () => {
     await expect(pill).toBeVisible();
     await expect(pill).toContainText("Offre de lancement");
     await expect(pill).toContainText(launchSummary(body));
+    // Un lecteur d'écran lit les deux textes séparés, pas « lancementdès ».
+    await expect(pill).toHaveAccessibleName(`Offre de lancement ${launchSummary(body)}`);
     await expect(pill.locator("strong")).toHaveCSS("background-image", SUNSET);
     await pill.click();
     await expect(page).toHaveURL(/#formules$/);
