@@ -3,6 +3,9 @@
  * L'ouverture de l'accueil : le titre et les deux boutons, sur le mur de tirages (`#wall`) que `scripts/photo-wall.ts`
  * remplit, sous un voile qui garde le texte lisible. Sans JavaScript, le mur reste vide et le voile seul fait le fond.
  * Le texte (`.reveal`) n'est caché que le temps de l'animation du logo, qui le fait apparaître.
+ * La pastille de l'offre de lancement reste cachée dans la page écrite : le script de l'accueil la montre, avec le premier
+ * prix et les places, quand `/api/prices` annonce une offre (`src/scripts/prices.ts`). Elle est posée au-dessus du titre
+ * hors du flux : son arrivée ne déplace ni le titre ni les boutons.
  */
 ---
 
@@ -10,6 +13,10 @@
   <div id="wall" aria-hidden="true"></div>
   <div class="veil"></div>
   <div class="hero-copy reveal">
+    <a class="offer-pill" href="#formules" data-launch hidden>
+      <strong>Offre de lancement</strong>
+      <span data-launch-summary></span>
+    </a>
     <h1>Réservez votre photobooth</h1>
     <div class="cta">
       <a class="btn primary" href="/reserver">Choisir une date</a>

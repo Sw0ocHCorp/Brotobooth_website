@@ -8,7 +8,8 @@ import { REFILL_LABEL, isBookable, normalTier, offer, plansOf, priceOf } from ".
  * est encore à 0 €), puis un seul lien qui ouvre la réservation sur elle : le nombre de tirages se choisit ensuite. Une
  * borne encore sans formule le dit en toutes lettres, sans lien.
  * Elle est écrite au prix normal, sans mention d'offre : c'est ce que lit un client sans JavaScript. Le script de
- * l'accueil y pose l'offre de lancement quand `/api/prices` en annonce une (`src/scripts/prices.ts`).
+ * l'accueil y pose l'offre de lancement quand `/api/prices` en annonce une (`src/scripts/prices.ts`) : la carte s'élargit
+ * alors (`site.css`), son en-tête (`.plan-head` : la borne, l'offre, la jauge des places) à gauche de ses prix (`.plan-buy`).
  */
 ---
 
@@ -18,20 +19,25 @@ import { REFILL_LABEL, isBookable, normalTier, offer, plansOf, priceOf } from ".
     {
       offer.booths.map((booth) => (
         <article class="plan">
-          <h3>{booth.name}</h3>
-          {booth.includes.length > 0 && (
-            <ul class="includes">
-              {booth.includes.map((line) => (
-                <li>{line}</li>
-              ))}
-            </ul>
-          )}
-          {isBookable(offer, booth.id) ? (
-            <>
+          <div class="plan-head">
+            <h3>{booth.name}</h3>
+            {booth.includes.length > 0 && (
+              <ul class="includes">
+                {booth.includes.map((line) => (
+                  <li>{line}</li>
+                ))}
+              </ul>
+            )}
+            {isBookable(offer, booth.id) && (
               <p class="launch" data-launch hidden>
                 <strong>Offre de lancement</strong>
+                <span class="gauge" data-gauge aria-hidden="true" />
                 <span data-places />
               </p>
+            )}
+          </div>
+          {isBookable(offer, booth.id) ? (
+            <div class="plan-buy">
               <ul class="prints">
                 {plansOf(offer, booth.id).map((plan) => (
                   <li data-plan={plan.id}>
@@ -50,7 +56,7 @@ import { REFILL_LABEL, isBookable, normalTier, offer, plansOf, priceOf } from ".
               <a class="btn ghost" href={`/reserver?borne=${encodeURIComponent(booth.id)}`}>
                 Choisir le {booth.name}
               </a>
-            </>
+            </div>
           ) : (
             <p class="soon">Bientôt disponible.</p>
           )}

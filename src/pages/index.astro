@@ -57,7 +57,7 @@ const business = {
 
   initToss();
   startIntro();
-  // Les formules sont bien sous la ligne de flottaison : la mise à jour ne déplace rien de ce que le client regarde.
-  const formulas = document.querySelector("#formules");
-  if (formulas) void fetchPrices().then((body) => applyPrices(formulas, body));
+  // La mise à jour ne déplace rien de ce que le client regarde : les formules sont bien sous la ligne de flottaison, et
+  // la pastille de l'ouverture est posée hors du flux.
+  void fetchPrices().then((body) => applyPrices(document, body));
 </script>

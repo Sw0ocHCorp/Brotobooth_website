@@ -2,12 +2,14 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { expectIconLinks, hasNoHorizontalOverflow, smallTargets } from "./layout";
 import { normalTier, pricesBody, socialLabel, telHref, type PricesBody } from "../worker/offer";
-import { placesLine } from "../src/scripts/prices";
+import { launchSummary, placesLine } from "../src/scripts/prices";
 import { discountText, euros, isBookable, launchBody, normalPrice, offer, plansOf, refillText } from "./seed";
 
 const ROSE = "rgb(242, 85, 155)";
 const ORANGE = "rgb(255, 138, 61)";
 const CLEAR = "rgba(0, 0, 0, 0)";
+/** Le dégradé du logo, du rose à l'orange : la couleur de l'offre de lancement. */
+const SUNSET = /linear-gradient\(.*rgb\(242, 85, 155\).*rgb\(255, 138, 61\)/;
 const SECTIONS = ["Ce que vivent vos invités", "Des moments qui subliment votre événement", "Les formules", "Notre zone de déplacement", "Une date en tête ?", "Contact"];
 
 const menu = (page: Page) => page.getByRole("navigation", { name: "Menu principal" });
@@ -105,9 +107,12 @@ test("une carte par borne : ses formules et le lien pour la réserver, ou « Bie
 });
 
 // Une carte large éloignerait chaque prix de son nombre de tirages : sur ordinateur, une carte garde le tiers de la section,
-// côte à côte avec les autres et la première sous le titre ; sur téléphone, elles prennent toute la largeur.
-test("les cartes des formules gardent une largeur lisible, alignées sous le titre", async ({ page, viewport }) => {
+// côte à côte avec les autres et la première sous le titre ; sur téléphone, elles prennent toute la largeur. Pendant l'offre
+// de lancement, la carte réservable s'élargit pour l'annoncer, et ce sont ses prix qui gardent ce tiers (voir plus bas).
+test("hors offre, les cartes des formules gardent une largeur lisible, alignées sous le titre", async ({ page, viewport }) => {
+  await answerWith(page, pricesBody(offer, { tier: normalTier(offer), remaining: null, launch: false }));
   await page.goto("/");
+  await expect(page.locator("#formules [data-amount]").first()).toBeVisible();
   const [title, grid] = await Promise.all([
     page.getByRole("heading", { name: "Les formules" }).boundingBox(),
     page.locator("#formules .plans").boundingBox(),
@@ -315,6 +320,9 @@ const answerWith = (page: Page, body: PricesBody) =>
 
 const bookableCard = (page: Page) => page.locator("#formules").getByRole("article").nth(offer.booths.findIndex((booth) => isBookable(offer, booth.id)));
 
+/** La pastille de l'offre dans l'ouverture, au-dessus du titre. */
+const heroOffer = (page: Page) => page.locator("#hero [data-launch]");
+
 test.describe("l'offre de lancement", () => {
   test.skip(offer.tiers[0].places === undefined, "aucun palier limité dans l'offre");
 
@@ -326,8 +334,8 @@ test.describe("l'offre de lancement", () => {
     await expect(card.locator("[data-launch]")).toBeVisible();
     await expect(card).toContainText("Offre de lancement");
     await expect(card).toContainText(placesLine(7));
-    // « Offre de lancement » en pastille blanche.
-    await expect(card.locator("[data-launch] strong")).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    // « Offre de lancement » en grand, dans le dégradé du logo.
+    await expect(card.locator("[data-launch] strong")).toHaveCSS("background-image", SUNSET);
     for (const plan of plansOf(offer, offer.booths.find((booth) => isBookable(offer, booth.id))!.id)) {
       const row = card.getByRole("listitem").filter({ hasText: new RegExp(`^\\s*${plan.prints} tirages`) });
       const { priceCents, normalCents } = body.plans[plan.id];
@@ -336,7 +344,7 @@ test.describe("l'offre de lancement", () => {
       const [saving, struck, price] = [row.locator(".saving"), row.locator("s"), row.locator("b")];
       await expect(saving).toBeVisible();
       await expect(saving).toContainText(`−${euros(normalCents - priceCents)}`);
-      await expect(saving).toHaveCSS("background-color", "rgb(255, 255, 255)");
+      await expect(saving).toHaveCSS("background-image", SUNSET);
       const [savingBox, struckBox, priceBox] = await Promise.all([saving.boundingBox(), struck.boundingBox(), price.boundingBox()]);
       expect(savingBox!.x + savingBox!.width).toBeLessThanOrEqual(struckBox!.x);
       expect(struckBox!.x + struckBox!.width).toBeLessThanOrEqual(priceBox!.x);
@@ -347,6 +355,87 @@ test.describe("l'offre de lancement", () => {
     await expect(card).toContainText("Recharge de 100 tirages");
     await expect(card).not.toContainText("le jour J");
     await expect(card.locator("[data-refill]")).toHaveText(refillText(body));
+  });
+
+  test("pendant l'offre, l'ouverture l'annonce avec son premier prix et ses places, et mène aux formules", async ({ page }) => {
+    const body = launchBody(7);
+    await answerWith(page, body);
+    await page.goto("/");
+    const pill = heroOffer(page);
+    await expect(pill).toBeVisible();
+    await expect(pill).toContainText("Offre de lancement");
+    await expect(pill).toContainText(launchSummary(body));
+    await expect(pill.locator("strong")).toHaveCSS("background-image", SUNSET);
+    await pill.click();
+    await expect(page).toHaveURL(/#formules$/);
+  });
+
+  test("la pastille de l'ouverture arrive sans déplacer le titre ni les boutons", async ({ page }) => {
+    let answer = () => {};
+    const asked = new Promise<void>((resolve) => (answer = resolve));
+    await page.route("**/api/prices", async (route) => {
+      await asked;
+      await route.fulfill({ json: launchBody(7) });
+    });
+    await page.goto("/");
+    const title = page.getByRole("heading", { level: 1 });
+    const button = page.locator("#hero").getByRole("link", { name: "Choisir une date" });
+    await expect(heroOffer(page)).toBeHidden();
+    const before = [await title.boundingBox(), await button.boundingBox()];
+    answer();
+    await expect(heroOffer(page)).toBeVisible();
+    expect([await title.boundingBox(), await button.boundingBox()]).toEqual(before);
+    // Elle tient dans l'écran, entre la barre du site et le titre.
+    const [pillBox, barBox, titleBox] = await Promise.all([heroOffer(page).boundingBox(), page.locator(".bar").boundingBox(), title.boundingBox()]);
+    expect(pillBox!.y).toBeGreaterThanOrEqual(barBox!.y + barBox!.height);
+    expect(pillBox!.y + pillBox!.height).toBeLessThanOrEqual(titleBox!.y);
+    expect(pillBox!.x).toBeGreaterThanOrEqual(0);
+    expect(pillBox!.x + pillBox!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  });
+
+  test("pendant l'offre, la carte montre une jauge : un segment par place du palier, les places restantes allumées", async ({ page }) => {
+    await answerWith(page, launchBody(7));
+    await page.goto("/");
+    const gauge = bookableCard(page).locator("[data-gauge]");
+    await expect(gauge).toBeVisible();
+    await expect(gauge).toHaveAttribute("aria-hidden", "true");
+    await expect(gauge.locator("i")).toHaveCount(offer.tiers[0].places!);
+    await expect(gauge.locator("i:not(.taken)")).toHaveCount(7);
+    // Les places restantes se lisent de gauche à droite : la première allumée, la dernière éteinte.
+    await expect(gauge.locator("i").first()).not.toHaveClass(/taken/);
+    await expect(gauge.locator("i").last()).toHaveClass(/taken/);
+  });
+
+  test("pendant l'offre, la carte s'élargit sur un ordinateur et garde sa colonne sur un téléphone", async ({ page }) => {
+    await answerWith(page, launchBody(7));
+    await page.goto("/");
+    const card = bookableCard(page);
+    await expect(card.locator("[data-launch]")).toBeVisible();
+    const [cardBox, sectionBox, offerBox, pricesBox] = await Promise.all([
+      card.boundingBox(), page.locator("#formules .plans").boundingBox(), card.locator("[data-launch]").boundingBox(), card.locator(".prints").boundingBox(),
+    ]);
+    if (page.viewportSize()!.width > 860) {
+      // Deux tiers de la section, l'offre à gauche des prix, qui restent près de leurs tirages : pas plus d'un tiers de large.
+      expect(cardBox!.width).toBeGreaterThan(sectionBox!.width * 0.6);
+      expect(offerBox!.x + offerBox!.width).toBeLessThanOrEqual(pricesBox!.x);
+      expect(pricesBox!.width).toBeLessThanOrEqual(sectionBox!.width / 3 + 1);
+    } else {
+      expect(cardBox!.width).toBeCloseTo(sectionBox!.width, 0);
+      expect(offerBox!.y + offerBox!.height).toBeLessThanOrEqual(pricesBox!.y);
+    }
+    expect(await hasNoHorizontalOverflow(page)).toBe(true);
+  });
+
+  test("hors offre, l'ouverture n'annonce rien et la carte garde sa largeur", async ({ page }) => {
+    await answerWith(page, pricesBody(offer, { tier: normalTier(offer), remaining: null, launch: false }));
+    await page.goto("/");
+    await expect(page.locator("#formules [data-amount]").first()).toBeVisible();
+    await expect(heroOffer(page)).toHaveCount(1);
+    await expect(heroOffer(page)).toBeHidden();
+    await expect(bookableCard(page).locator("[data-gauge]")).toBeHidden();
+    const cards = page.locator("#formules").getByRole("article");
+    const widths = await cards.evaluateAll((all) => all.map((card) => Math.round(card.getBoundingClientRect().width)));
+    expect(new Set(widths).size).toBe(1);
   });
 
   test("une seule place restante se dit au singulier", async ({ page }) => {
@@ -375,8 +464,23 @@ test.describe("l'offre de lancement", () => {
       await page.goto("/");
       await expect(page.locator("#formules [data-amount]").first()).toBeVisible();
       await expect(page.locator("#formules [data-launch]")).toBeHidden();
+      await expect(heroOffer(page)).toHaveCount(1);
+      await expect(heroOffer(page)).toBeHidden();
       await expect(page.locator("#formules s")).toHaveCount(0);
       await expect(page.locator("#formules .saving")).toHaveCount(0);
     });
   }
+});
+
+test.describe("l'offre sans JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("sans JavaScript, la page n'annonce aucune offre : ni pastille, ni jauge, les prix normaux", async ({ page }) => {
+    await page.goto("/");
+    await expect(heroOffer(page)).toHaveCount(1);
+    await expect(heroOffer(page)).toBeHidden();
+    await expect(page.locator("#formules [data-gauge]")).toHaveCount(1);
+    await expect(page.locator("#formules [data-gauge]")).toBeHidden();
+    await expect(page.locator("#formules [data-launch]")).toBeHidden();
+  });
 });

@@ -1,10 +1,14 @@
 import { formatEuros } from "../../worker/html";
 import { normalTier, offer, pricesBody, type PricesBody } from "../../worker/offer";
+import { launchSummary, placesLine } from "./launch-text";
+
+export { launchSummary, placesLine };
 
 /**
  * Les prix du moment, lus sur `GET /api/prices` : l'accueil les pose sur la carte du BrotoBooth, la réservation sur ses
- * choix de formule. `applyPrices` ne connaît que des attributs (`data-launch`, `data-places`, `data-plan` avec un
- * `data-amount` dedans, `data-refill`), jamais la page qui l'appelle. Chaque texte est posé par `textContent`.
+ * choix de formule. `applyPrices` ne connaît que des attributs (`data-launch`, `data-launch-summary`, `data-places`,
+ * `data-gauge`, `data-plan` avec un `data-amount` dedans, `data-refill`), jamais la page qui l'appelle. Chaque texte est
+ * posé par `textContent`.
  */
 
 /** La réponse de `/api/prices`, ou `null` sur toute erreur : la page garde alors ses prix normaux. `fresh` ignore le cache. */
@@ -17,8 +21,33 @@ export async function fetchPrices(fresh = false): Promise<PricesBody | null> {
   }
 }
 
-export const placesLine = (remaining: number): string =>
-  remaining === 1 ? "Plus qu'une place à ce prix" : `Plus que ${remaining} places à ce prix`;
+/** « Plus que **7** places à ce prix » : la phrase de `placesLine`, son nombre mis en valeur (`<b>`). */
+function showPlaces(places: Element, remaining: number): void {
+  const [before, after] = placesLine(remaining).split(String(remaining));
+  if (after === undefined) return void (places.textContent = before);
+  const count = document.createElement("b");
+  count.textContent = String(remaining);
+  places.replaceChildren(before, count, after);
+}
+
+/** Au-delà, les segments deviendraient trop fins pour se compter : la jauge se tait, la phrase des places suffit. */
+const GAUGE_MAX_PLACES = 20;
+
+/**
+ * La jauge du palier : un segment par place, les `remaining` premières allumées, les places prises éteintes (`.taken`).
+ * `--at`, de 0 à 1, dit à chaque segment où il se trouve dans le dégradé. Vide sans palier limité.
+ */
+function showGauge(gauge: HTMLElement, places: number | undefined, remaining: number | null): void {
+  if (places === undefined || remaining === null || places < 2 || places > GAUGE_MAX_PLACES) return gauge.replaceChildren();
+  gauge.replaceChildren(
+    ...Array.from({ length: places }, (_, index) => {
+      const segment = document.createElement("i");
+      segment.style.setProperty("--at", String(index / (places - 1)));
+      segment.classList.toggle("taken", index >= remaining);
+      return segment;
+    }),
+  );
+}
 
 /** Un élément `tag` dont le lecteur d'écran entend d'abord `spoken`, que l'écran tait, puis `shown`. */
 function said(tag: "s" | "span", spoken: string, shown: string): HTMLElement {
@@ -58,8 +87,12 @@ export function applyPrices(root: ParentNode, fetched: PricesBody | null): void 
   const launch = body.launch;
   for (const line of root.querySelectorAll<HTMLElement>("[data-launch]")) line.hidden = !launch;
   for (const places of root.querySelectorAll("[data-places]")) {
-    places.textContent = launch && body.remaining != null ? placesLine(body.remaining) : "";
+    if (launch && body.remaining != null) showPlaces(places, body.remaining);
+    else places.textContent = "";
   }
+  for (const summary of root.querySelectorAll("[data-launch-summary]")) summary.textContent = launch ? launchSummary(body) : "";
+  const places = launch ? offer.tiers.find(({ id }) => id === body.tier)?.places : undefined;
+  for (const gauge of root.querySelectorAll<HTMLElement>("[data-gauge]")) showGauge(gauge, places, body.remaining);
   for (const [id, { priceCents, normalCents }] of Object.entries(body.plans)) {
     for (const amount of root.querySelectorAll(`[data-plan="${CSS.escape(id)}"] [data-amount]`)) {
       if (launch && priceCents !== normalCents) showDiscount(amount, priceCents, normalCents, true);

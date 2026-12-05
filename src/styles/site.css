@@ -6,6 +6,8 @@
    Le rose est l'action, au plus un bouton plein par écran : .btn.primary,
    19 px en gras, le seul corps où le blanc sur rose passe le contraste.
    L'orange ne sert qu'à l'anneau du focus. Le texte est blanc partout.
+   Une exception : le dégradé du logo, du rose à l'orange (--sunset), signale
+   l'offre de lancement et dessine la zone, sans jamais remplir un bouton.
    Tout se lit sans animation : seuls l'ouverture (html.intro, posé par
    /scripts/early.js) et les photos pas encore arrivées (.toss) cachent à la vue,
    avec JavaScript, ce qu'ils vont montrer.
@@ -14,6 +16,7 @@
 :root {
   --gutter: clamp(16px, 5vw, 72px);
   --bar: clamp(62px, 7vw, 96px);
+  --sunset: linear-gradient(100deg, var(--accent), var(--select));
 }
 
 /* Une ancre atteinte par le menu commence sous la barre fixe. */
@@ -166,6 +169,51 @@ html.js:has(#hero) .bar:not(.veiled) { background: none; -webkit-backdrop-filter
 }
 
 .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+
+/*
+ * L'offre de lancement, annoncée dès l'ouverture : une pastille au contour dégradé, posée au-dessus du titre hors du flux
+ * (le titre et les boutons ne bougent pas quand le script la montre). Elle mène aux formules.
+ */
+.offer-pill {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 2px 12px;
+  width: max-content;
+  max-width: 100%;
+  min-height: 44px;
+  margin-bottom: 1.4em;
+  padding: .5em 1.2em;
+  border: 1.5px solid transparent;
+  border-radius: 22px;
+  background: linear-gradient(var(--bg-a), var(--bg-a)) padding-box, var(--sunset) border-box;
+  font-size: clamp(14px, 1.2vw, 17px);
+  line-height: 1.3;
+}
+.offer-pill[hidden] { display: none; }
+/* Sur un téléphone, ses deux textes l'un sous l'autre : la pastille épouse le plus long au lieu de prendre toute la largeur. */
+@media (max-width: 520px) {
+  .offer-pill { flex-direction: column; flex-wrap: nowrap; gap: 0; }
+}
+.offer-pill strong { font: 800 .92em / 1.3 var(--font-title); }
+
+/* « Offre de lancement » dans le dégradé du logo ; en rose uni là où un texte ne peut pas porter de dégradé. */
+.offer-pill strong,
+.plan .launch strong { color: var(--accent); }
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .offer-pill strong,
+  .plan .launch strong {
+    background: var(--sunset);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+}
 
 @media (max-width: 760px) {
   .veil {
@@ -322,6 +370,47 @@ main { overflow-x: clip; }
 }
 .soon { color: var(--text-soft); }
 .plan .btn { align-self: flex-start; margin-top: auto; }
+
+/*
+ * Pendant l'offre de lancement (le script montre alors [data-launch]), la carte prend le contour dégradé du logo, annonce
+ * l'offre en grand et compte ses places : une jauge d'un segment par place du palier, les places restantes allumées le
+ * long du dégradé, les places prises éteintes. Les pastilles d'économie prennent le dégradé elles aussi. Hors offre, les
+ * deux zones de la carte (.plan-head, .plan-buy) s'effacent : leurs contenus se suivent comme avant.
+ */
+.plan-head, .plan-buy { display: contents; }
+
+.plan:has([data-launch]:not([hidden])) {
+  border: 1.5px solid transparent;
+  background: linear-gradient(var(--row), var(--row)) padding-box, linear-gradient(var(--bg-a), var(--bg-a)) padding-box, var(--sunset) border-box;
+}
+
+.plan .launch { flex-direction: column; align-items: flex-start; gap: .6em; margin: .2em 0 .5em; }
+.plan .launch[hidden] { display: none; }
+.plan .launch strong { padding: 0; border-radius: 0; font: 800 clamp(22px, 2.5vw, 34px) / 1.15 var(--font-title); letter-spacing: -.01em; white-space: normal; }
+.plan .launch [data-places] { color: var(--text); font-weight: 600; }
+.plan .launch [data-places] b { font: 800 1.25em / 1 var(--font-title); }
+
+.gauge { display: flex; gap: 5px; width: 100%; max-width: 320px; }
+.gauge:empty { display: none; }
+.gauge i { flex: 1; height: 10px; border-radius: 3px; background: var(--accent); }
+@supports (background: color-mix(in srgb, red, blue)) {
+  .gauge i { background: color-mix(in srgb, var(--select) calc(var(--at, 0) * 100%), var(--accent)); }
+}
+.gauge i.taken { background: var(--glass-border); }
+
+.plan [data-amount] .saving { background: var(--sunset); font-weight: 700; }
+
+@media (min-width: 861px) {
+  /* Deux tiers de la section : l'offre à gauche, centrée en hauteur, ses prix à droite. */
+  .plan:has([data-launch]:not([hidden])) {
+    grid-column: span 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(20px, 3vw, 44px);
+  }
+  .plan:has([data-launch]:not([hidden])) :is(.plan-head, .plan-buy) { display: flex; flex-direction: column; gap: .6em; }
+  .plan:has([data-launch]:not([hidden])) .plan-head { justify-content: center; }
+}
 
 @media (max-width: 860px) {
   .plans { grid-template-columns: 1fr; }
